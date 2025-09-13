@@ -1,19 +1,29 @@
 #!/usr/bin/env python3
 import re
 import os
+import json
 import sys
 
-# Get input file from command line or default
-if len(sys.argv) > 1:
-    input_file = sys.argv[1]
-else:
-    input_file = 'seven_relics.txt'
+# Load config from config.json
+try:
+    with open('config.json', 'r', encoding='utf-8') as f:
+        config = json.load(f)
+except FileNotFoundError:
+    print("config.json not found")
+    sys.exit(1)
+
+input_file = config.get('input_file', 'seven_relics.txt')
+encodings = config.get('encodings', ['utf-8', 'gb18030'])
+font_family = config.get('font_family', 'Garamond, serif')
+font_size = config.get('font_size', '20px')
+chapter_pattern = config.get('chapter_pattern', r'正文第.+章')
+intro_pattern = config.get('intro_pattern', r'☆、')
+output_dir = config.get('output_dir', 'ghost_candle')
 
 # Derive novel title from file name
 novel_title = os.path.splitext(os.path.basename(input_file))[0]
 
 # Detect encoding
-encodings = ['utf-8', 'gb18030']
 content = None
 for enc in encodings:
     try:
@@ -24,7 +34,7 @@ for enc in encodings:
         continue
 
 if content is None:
-    print("Could not decode the file with utf-8 or gb18030")
+    print(f"Could not decode the file with {encodings}")
     sys.exit(1)
 
 # Split into lines
@@ -37,15 +47,18 @@ intro_end_index = 0
 intro_title = "Introduction"
 for i, line in enumerate(lines):
     line = line.strip()
-    if re.match(r'☆、', line):
+    if re.match(intro_pattern, line):
         in_intro = True
         intro_title = line
         intro_lines.append(line)
-    elif re.match(r'第.+卷：', line):
+    elif re.match(chapter_pattern, line):
         intro_end_index = i
         break
     elif in_intro and line:
         intro_lines.append(line)
+
+# Create directory
+os.makedirs(output_dir, exist_ok=True)
 
 # Generate intro.html if intro exists
 if intro_lines:
@@ -57,8 +70,8 @@ if intro_lines:
 <title>{intro_title}</title>
 <style>
 body {{
-    font-family: Garamond, serif;
-    font-size: 20px;
+    font-family: {font_family};
+    font-size: {font_size};
 }}
 </style>
 </head>
@@ -68,72 +81,64 @@ body {{
     for line in intro_lines:
         html_content += f'<p>{line}</p>\n'
     html_content += '</body>\n</html>'
-    with open('intro.html', 'w', encoding='utf-8') as f:
+    with open(f'{output_dir}/intro.html', 'w', encoding='utf-8') as f:
         f.write(html_content)
-    print("Generated intro.html")
+    print(f"Generated {output_dir}/intro.html")
 
-# Now, process volumes from intro_end_index
+# Now, process chapters from intro_end_index
 lines = lines[intro_end_index:]
 
-volumes = []
-current_volume = None
+chapters = []
 current_chapter = None
+current_content = []
 
 for line in lines:
     line = line.strip()
-    if re.match(r'第.+卷：', line):
-        if current_volume:
-            volumes.append({'name': current_volume, 'chapters': current_volume_chapters})
-        current_volume = line
-        current_volume_chapters = {}
-        current_chapter = None
-    elif re.match(r'第.+章', line) or re.match(r'☆、', line):
-        if current_volume:
-            current_chapter = line
-            current_volume_chapters[current_chapter] = []
+    if re.match(chapter_pattern, line):
+        if current_chapter:
+            chapters.append({'name': current_chapter, 'content': current_content})
+        current_chapter = line
+        current_content = []
     elif line:
-        if current_volume and current_chapter:
-            current_volume_chapters[current_chapter].append(line)
+        if current_chapter:
+            current_content.append(line)
 
-# Append the last volume
-if current_volume:
-    volumes.append({'name': current_volume, 'chapters': current_volume_chapters})
+# Append the last chapter
+if current_chapter:
+    chapters.append({'name': current_chapter, 'content': current_content})
 
-# Generate HTML for each volume
-for i, vol in enumerate(volumes):
-    volume_name = vol['name']
-    chapters = vol['chapters']
+# Generate HTML for each chapter
+for i, chapter in enumerate(chapters):
+    chapter_name = chapter['name']
+    content_lines = chapter['content']
     
     html_content = f'''<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="content-language" content="zh-CN">
 <meta name="language" content="Chinese">
-<title>{volume_name}</title>
+<title>{chapter_name}</title>
 <style>
 body {{
-    font-family: Garamond, serif;
-    font-size: 20px;
+    font-family: {font_family};
+    font-size: {font_size};
 }}
 </style>
 </head>
 <body>
-<h1>{volume_name}</h1>
+<h1>{chapter_name}</h1>
 '''
     
-    for chapter_name, chapter_lines in chapters.items():
-        html_content += f'<h2>{chapter_name}</h2>\n'
-        for line in chapter_lines:
-            html_content += f'<p>{line}</p>\n'
-        html_content += '<hr>\n'
+    for line in content_lines:
+        html_content += f'<p>{line}</p>\n'
     
     html_content += '</body>\n</html>'
     
-    filename = f'volume{i+1}.html'
-    with open(filename, 'w', encoding='utf-8') as f:
+    filename = f'chapter{i+1}.html'
+    with open(f'{output_dir}/{filename}', 'w', encoding='utf-8') as f:
         f.write(html_content)
     
-    print(f"Generated {filename}")
+    print(f"Generated {output_dir}/{filename}")
 
 # Generate index.html
 index_content = f'''<html lang="zh-CN">
@@ -148,13 +153,13 @@ index_content = f'''<html lang="zh-CN">
 if intro_lines:
     index_content += '<li><a href="intro.html">Introduction</a></li>\n'
 
-for i, vol in enumerate(volumes):
-    volume_name = vol['name']
-    index_content += f'<li><a href="volume{i+1}.html">{volume_name}</a></li>\n'
+for i, chapter in enumerate(chapters):
+    chapter_name = chapter['name']
+    index_content += f'<li><a href="chapter{i+1}.html">{chapter_name}</a></li>\n'
 
 index_content += '</ul>\n</body>\n</html>'
 
-with open('index.html', 'w', encoding='utf-8') as f:
+with open(f'{output_dir}/index.html', 'w', encoding='utf-8') as f:
     f.write(index_content)
 
-print("Generated index.html")
+print(f"Generated {output_dir}/index.html")

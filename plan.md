@@ -1,9 +1,11 @@
 # Convert Chinese text in GB18030 to UTF-8 and break it into chapters
 
-seven_relics.txt is a Chinese text with multiple volumes and chapters. Each volume has multiple chapters. 
-Volumes are indicated as such: 第一卷：渔线人偶 where 第一卷 means first volume.
+ghost_candle.txt is a Chinese text with multiple chapters. 
+Chapters are indicated as such: 正文第一章白纸人 where 正文第一章 means first chapter, and 白纸人 means title of the chapter. The second chapter is 正文第二章鼠友， where 正文第二章 means second chapter, and 鼠友 means title of the chapter   and so on. The intro is 正文引子.
 
-1. take seven_relics.txt, detect the language and convert it into UTF-8
-2. Break it up into volumes in html, following the format in fomat.html. Each html file should have 1 volume. 
+1. take ghost_candle.txt, detect the language and convert it into UTF-8
+2. Break it up into chapters in html, following the format in fomat.html. Each html file should have 1 chapter. Start with the introduction. 
 3. Make sure each line is wrapped around <p> tags
-4. Create an index page that will link to each volume
+4. Create an index page that will link to each chapter
+5. Start with the introduction
+6. Store the files in a directory called ghost_candle
